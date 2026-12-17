@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orca Workshop — Grid Builder & Dictionary Filter</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #17212b;
+    --muted: #607080;
+    --line: #d7e0e8;
+    --paper: #ffffff;
+    --back: #f3f6f9;
+    --accent: #087f8c;
+    --accent-dark: #06616b;
+    --accent-pale: #e5f5f6;
+    --purple: #eee8ff;
+    --amber: #fff1cf;
+    --danger: #a33b36;
+    --shadow: 0 8px 28px rgba(26, 45, 63, .07);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--back);
+    color: var(--ink);
+    font: 15px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  button, input, select, textarea { font: inherit; }
+  button { cursor: pointer; }
+  .shell { width: min(1120px, calc(100% - 32px)); margin: 28px auto 56px; }
+  header { margin-bottom: 22px; }
+  .eyebrow { color: var(--accent); font-size: .76rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+  h1 { margin: 5px 0 4px; font-size: clamp(1.8rem, 4vw, 2.5rem); line-height: 1.12; letter-spacing: -.04em; }
+  header p { margin: 8px 0 0; color: var(--muted); max-width: 760px; }
+  .tabs { display: flex; gap: 8px; margin: 22px 0 16px; border-bottom: 1px solid var(--line); }
+  .tab {
+    border: 0; border-bottom: 3px solid transparent; background: transparent;
+    color: var(--muted); padding: 11px 15px; font-weight: 700; margin-bottom: -1px;
+  }
+  .tab[aria-selected="true"] { color: var(--accent-dark); border-color: var(--accent); }
+  .panel[hidden] { display: none; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(280px, .75fr); gap: 16px; align-items: start; }
+  .card { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 19px; }
+  .card + .card { margin-top: 16px; }
+  h2 { font-size: 1.16rem; line-height: 1.25; margin: 0 0 5px; letter-spacing: -.015em; }
+  h3 { font-size: .98rem; margin: 0 0 9px; }
+  .sub { color: var(--muted); margin: 0 0 16px; font-size: .9rem; }
+  .row { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
+  .field { display: grid; gap: 5px; min-width: 0; }
+  label { color: #354657; font-size: .82rem; font-weight: 700; }
+  input[type="text"], input[type="number"], select, textarea {
+    width: 100%; border: 1px solid #c9d4de; border-radius: 9px; padding: 9px 10px;
+    background: white; color: var(--ink); outline: none;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(8,127,140,.12); }
+  input[type="number"] { width: 86px; }
+  input[type="file"] { width: 100%; color: var(--muted); font-size: .86rem; }
+  .btn {
+    display: inline-flex; justify-content: center; align-items: center; gap: 7px;
+    border: 1px solid var(--line); border-radius: 9px; padding: 9px 13px;
+    background: #fff; color: var(--ink); font-weight: 700; transition: .15s ease;
+  }
+  .btn:hover { border-color: #9eb2c2; background: #f8fafb; }
+  .btn.primary { color: white; background: var(--accent); border-color: var(--accent); }
+  .btn.primary:hover { background: var(--accent-dark); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.small { font-size: .83rem; padding: 7px 10px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 15px 0 12px; }
+  .tool { border: 1px solid var(--line); background: #fff; padding: 7px 10px; border-radius: 8px; font-weight: 700; font-size: .83rem; }
+  .tool.active { color: var(--accent-dark); background: var(--accent-pale); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .grid-wrap { width: 100%; overflow-x: auto; padding: 3px 0 10px; }
+  #crossword {
+    display: grid; gap: 2px; width: fit-content; max-width: 100%; margin: 0 auto;
+    background: #b9c5cf; border: 2px solid #b9c5cf; touch-action: manipulation;
+  }
+  .cell {
+    width: clamp(18px, min(3.1vw, 34px), 34px); aspect-ratio: 1; min-width: 0;
+    border: 0; border-radius: 1px; padding: 0; display: grid; place-items: center;
+    background: #fff; color: #17212b; font-size: clamp(.53rem, 1.7vw, .88rem);
+    font-weight: 750; line-height: 1; user-select: none;
+  }
+  .cell.empty { color: #c5d0d9; font-weight: 400; }
+  .cell.block { background: #18232d; }
+  .cell.wild { background: var(--purple); color: #6945aa; }
+  .cell.tier { background: var(--amber); color: #805400; }
+  .cell.subset { font-size: clamp(.38rem, 1.05vw, .58rem); letter-spacing: -.06em; }
+  .cell:focus-visible { outline: 3px solid #e39b28; outline-offset: 1px; z-index: 2; }
+  .hint { color: var(--muted); font-size: .82rem; margin: 9px 0 0; }
+  .notice { border-radius: 10px; background: var(--accent-pale); color: #20535a; padding: 11px 12px; font-size: .86rem; margin-top: 13px; }
+  .warning { background: #fff7e6; color: #765316; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin: 15px 0; }
+  .stat { background: #f5f8fa; border: 1px solid #e4ebf0; border-radius: 10px; padding: 11px; }
+  .stat strong { display: block; font-size: 1.35rem; letter-spacing: -.03em; }
+  .stat span { color: var(--muted); font-size: .76rem; }
+  textarea.preview { min-height: 170px; resize: vertical; font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre; }
+  .file-drop { border: 1px dashed #aebdca; border-radius: 11px; padding: 13px; background: #f9fbfc; }
+  .checkbox { display: flex; align-items: center; gap: 8px; color: #354657; font-size: .87rem; }
+  .checkbox input { accent-color: var(--accent); }
+  .command { background: #17232e; color: #e6f1f4; border-radius: 10px; padding: 13px; font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+  .muted { color: var(--muted); }
+  .hidden { display: none !important; }
+  .status { min-height: 1.3em; color: var(--accent-dark); font-size: .84rem; margin-top: 8px; }
+  footer { color: var(--muted); font-size: .78rem; margin: 19px 2px 0; }
+  @media (max-width: 790px) { .layout { grid-template-columns: 1fr; } .shell { width: min(100% - 20px, 680px); margin-top: 18px; } .card { padding: 15px; } }
+  @media (max-width: 430px) { .tabs { gap: 0; } .tab { flex: 1; padding-inline: 7px; font-size: .88rem; } .stats { gap: 6px; } .stat { padding: 8px; } .stat strong { font-size: 1.15rem; } }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <div class="eyebrow">Offline utility · no account · no upload</div>
+    <h1>Orca Workshop</h1>
+    <p>Build crossword grids and trim Orca dictionaries in your browser. Your files stay on your computer; nothing is sent to a server.</p>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Tools">
+    <button class="tab" id="tab-grid" role="tab" aria-selected="true" aria-controls="panel-grid">Grid builder</button>
+    <button class="tab" id="tab-dict" role="tab" aria-selected="false" aria-controls="panel-dict">Dictionary filter</button>
+  </nav>
+
+  <main>
+    <section class="panel" id="panel-grid" role="tabpanel" aria-labelledby="tab-grid">
+      <div class="layout">
+        <div class="card">
+          <h2>Visual grid editor</h2>
+          <p class="sub">Choose a cell type, then click squares to paint them.</p>
+          <div class="row">
+            <div class="field"><label for="rows">Rows</label><input id="rows" type="number" min="1" max="50" value="15"></div>
+            <div class="field"><label for="cols">Columns</label><input id="cols" type="number" min="1" max="50" value="15"></div>
+            <button class="btn" id="resize-grid">Resize grid</button>
+            <button class="btn small" id="clear-grid">Clear all</button>
+          </div>
+          <div class="toolbar" role="group" aria-label="Cell painting tool">
+            <button class="tool active" data-tool="empty" aria-pressed="true">Empty ·</button>
+            <button class="tool" data-tool="block" aria-pressed="false">Block #</button>
+            <button class="tool" data-tool="wild" aria-pressed="false">Wild *</button>
+            <button class="tool" data-tool="letter" aria-pressed="false">Letter A–Z</button>
+            <button class="tool" data-tool="subset" aria-pressed="false">Subset [ABC]</button>
+            <button class="tool" data-tool="tier" aria-pressed="false">Tier 0–9</button>
+          </div>
+          <div class="row" id="letter-options" style="margin-bottom:12px">
+            <div class="field hidden" id="letter-field"><label for="letter-value">Prefilled letter</label><input id="letter-value" type="text" maxlength="1" value="E" style="width:82px;text-transform:uppercase"></div>
+            <div class="field hidden" id="subset-field"><label for="subset-value">Allowed letters</label><input id="subset-value" type="text" value="ABC" maxlength="26" style="width:130px;text-transform:uppercase"></div>
+            <div class="field hidden" id="tier-field"><label for="tier-value">Tier number</label><select id="tier-value" style="width:82px"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option></select></div>
+          </div>
+          <div class="grid-wrap"><div id="crossword" aria-label="Editable crossword grid"></div></div>
+          <p class="hint">Legend: white = empty, dark = block, purple = wild, amber = scan-order tier. Click a square to apply the selected tool.</p>
+          <div class="row" style="margin-top:16px;align-items:end">
+            <div class="field" style="flex:1;min-width:160px"><label for="grid-filename">Download filename</label><input id="grid-filename" type="text" value="my_grid.grid"></div>
+            <button class="btn primary" id="download-grid">Download .grid</button>
+            <button class="btn" id="copy-grid">Copy text</button>
+          </div>
+          <div class="status" id="grid-status" aria-live="polite"></div>
+        </div>
+
+        <div>
+          <div class="card">
+            <h2>Import an existing grid</h2>
+            <p class="sub">Load an Orca `.grid` or `.txt` file to edit it here.</p>
+            <div class="file-drop"><input id="grid-import" type="file" accept=".grid,.txt,text/plain"></div>
+            <div class="status" id="import-status" aria-live="polite"></div>
+          </div>
+          <div class="card">
+            <h2>Run it with Orca</h2>
+            <p class="sub">Use the first-solution option so Orca stops once it finds one valid fill.</p>
+            <div class="field" style="margin-bottom:10px"><label for="run-dict-name">Dictionary filename</label><input id="run-dict-name" type="text" value="filtered.dict"></div>
+            <label class="checkbox"><input type="checkbox" id="skip-browser"> Skip Orca's HTML solution browser</label>
+            <div class="command" id="run-command" style="margin-top:11px">.\orca.exe fill .\my_grid.grid .\filtered.dict -n 1 -j 1</div>
+            <button class="btn small" id="copy-command" style="margin-top:9px">Copy command</button>
+            <div class="notice">`-n 1` stops after the first solution is found. It does not make the search itself effortless: a very open grid can still take time before Orca finds that first solution.</div>
+          </div>
+          <div class="card">
+            <h3>Orca cell notation</h3>
+            <p class="hint" style="margin:0">`.` empty · `#` black square · `*` wild cell · `A–Z` prefilled letter · `[ABC]` letter subset · `0–9` scan-order tier.</p>
+            <p class="hint">Orca requires every individual entry to be no longer than 32 cells. Larger grids are fine when blocks divide long entries.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-dict" role="tabpanel" aria-labelledby="tab-dict" hidden>
+      <div class="layout">
+        <div class="card">
+          <h2>Filter a .dict file by score</h2>
+          <p class="sub">Choose your dictionary, set a minimum score, and download a smaller dictionary containing entries at or above that score.</p>
+          <div class="file-drop"><label for="dict-file">Choose dictionary file</label><input id="dict-file" type="file" accept=".dict,.txt,text/plain" style="margin-top:7px"></div>
+          <div class="row" style="margin-top:14px">
+            <div class="field"><label for="min-score">Minimum score to keep</label><input id="min-score" type="number" min="0" max="4294967295" step="1" value="30" style="width:140px"></div>
+            <button class="btn primary" id="filter-dict" disabled>Apply filter</button>
+          </div>
+          <div class="stats" aria-live="polite">
+            <div class="stat"><strong id="count-total">—</strong><span>Valid entries loaded</span></div>
+            <div class="stat"><strong id="count-kept">—</strong><span>Entries kept</span></div>
+            <div class="stat"><strong id="count-removed">—</strong><span>Entries removed</span></div>
+          </div>
+          <div class="row" style="align-items:center">
+            <button class="btn primary" id="download-dict" disabled>Download filtered .dict</button>
+            <span class="muted" id="dict-filename-label" style="font-size:.82rem"></span>
+          </div>
+          <div class="status" id="dict-status" aria-live="polite"></div>
+          <div class="notice warning"><strong>Important:</strong> Orca currently does not use the score to rank words. Filtering removes low-scoring words from the allowed dictionary; it does not tell Orca to prefer higher-scoring fills. A high threshold can also remove words needed to complete a grid.</div>
+        </div>
+        <div class="card">
+          <h2>Filtered file preview</h2>
+          <p class="sub">A preview of the output. Comment lines are preserved. Lines that are not in `WORD;SCORE` format, or whose score is not an integer, are excluded and counted as malformed.</p>
+          <textarea class="preview" id="dict-preview" readonly placeholder="Load a .dict file to see a preview of the filtered result."></textarea>
+          <p class="hint">The original file is not changed. You will get a separate downloaded file.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer>Orca Workshop is a standalone HTML file. It works offline in a modern browser. No libraries or network connection are required after you save this page.</footer>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const safeName = (name, fallback) => {
+    const cleaned = (name || '').trim().replace(/[\\/:*?"<>|]/g, '_');
+    return cleaned || fallback;
+  };
+  const downloadText = (name, text, type = 'text/plain;charset=utf-8') => {
+    const blob = new Blob([text], {type});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (_) {
+      const area = document.createElement('textarea');
+      area.value = text; area.style.position = 'fixed'; area.style.opacity = '0';
+      document.body.appendChild(area); area.select();
+      const ok = document.execCommand('copy'); area.remove(); return ok;
+    }
+  }
+
+  // Tab navigation
+  function showTab(which) {
+    const grid = which === 'grid';
+    $('tab-grid').setAttribute('aria-selected', String(grid));
+    $('tab-dict').setAttribute('aria-selected', String(!grid));
+    $('panel-grid').hidden = !grid; $('panel-dict').hidden = grid;
+  }
+  $('tab-grid').addEventListener('click', () => showTab('grid'));
+  $('tab-dict').addEventListener('click', () => showTab('dict'));
+
+  // Grid editor
+  let rowCount = 15, colCount = 15;
+  let cells = Array(rowCount * colCount).fill('.');
+  let activeTool = 'empty';
+  const crossword = $('crossword');
+  function renderGrid() {
+    crossword.innerHTML = '';
+    crossword.style.gridTemplateColumns = `repeat(${colCount}, minmax(0, 1fr))`;
+    crossword.setAttribute('aria-label', `${rowCount} row by ${colCount} column editable crossword grid`);
+    const fragment = document.createDocumentFragment();
+    cells.forEach((token, index) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'cell'; b.dataset.index = String(index);
+      b.textContent = token === '.' ? '·' : token;
+      const r = Math.floor(index / colCount) + 1, c = index % colCount + 1;
+      b.setAttribute('aria-label', `Row ${r}, column ${c}: ${token}`);
+      if (token === '#') b.classList.add('block');
+      else if (token === '*') b.classList.add('wild');
+      else if (/^[0-9]$/.test(token)) b.classList.add('tier');
+      else if (token.startsWith('[')) b.classList.add('subset');
+      else if (token === '.') b.classList.add('empty');
+      fragment.appendChild(b);
+    });
+    crossword.appendChild(fragment);
+    updateCommand();
+  }
+  function getPaintToken() {
+    if (activeTool === 'empty') return '.';
+    if (activeTool === 'block') return '#';
+    if (activeTool === 'wild') return '*';
+    if (activeTool === 'letter') {
+      const v = $('letter-value').value.trim().toUpperCase();
+      if (!/^[A-Z]$/.test(v)) throw new Error('Enter exactly one letter from A to Z.');
+      return v;
+    }
+    if (activeTool === 'subset') {
+      const v = [...new Set($('subset-value').value.toUpperCase().replace(/[^A-Z]/g, '').split(''))].join('');
+      if (!v) throw new Error('Enter one or more letters for the subset.');
+      return v.length === 1 ? v : `[${v}]`;
+    }
+    if (activeTool === 'tier') return $('tier-value').value;
+    return '.';
+  }
+  document.querySelectorAll('[data-tool]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeTool = btn.dataset.tool;
+      document.querySelectorAll('[data-tool]').forEach(b => {
+        const selected = b === btn;
+        b.classList.toggle('active', selected); b.setAttribute('aria-pressed', String(selected));
+      });
+      $('letter-field').classList.toggle('hidden', activeTool !== 'letter');
+      $('subset-field').classList.toggle('hidden', activeTool !== 'subset');
+      $('tier-field').classList.toggle('hidden', activeTool !== 'tier');
+    });
+  });
+  crossword.addEventListener('click', (event) => {
+    const cell = event.target.closest('button[data-index]');
+    if (!cell) return;
+    try {
+      cells[Number(cell.dataset.index)] = getPaintToken();
+      const old = cell; const index = Number(cell.dataset.index);
+      const token = cells[index];
+      old.textContent = token === '.' ? '·' : token;
+      old.className = 'cell';
+      if (token === '#') old.classList.add('block');
+      else if (token === '*') old.classList.add('wild');
+      else if (/^[0-9]$/.test(token)) old.classList.add('tier');
+      else if (token.startsWith('[')) old.classList.add('subset');
+      else if (token === '.') old.classList.add('empty');
+      const r = Math.floor(index / colCount) + 1, c = index % colCount + 1;
+      old.setAttribute('aria-label', `Row ${r}, column ${c}: ${token}`);
+      $('grid-status').textContent = '';
+    } catch (err) { $('grid-status').textContent = err.message; }
+  });
+  function readDimensions() {
+    const r = Number($('rows').value), c = Number($('cols').value);
+    if (!Number.isInteger(r) || !Number.isInteger(c) || r < 1 || c < 1 || r > 50 || c > 50) {
+      throw new Error('Rows and columns must each be whole numbers between 1 and 50.');
+    }
+    return [r, c];
+  }
+  $('resize-grid').addEventListener('click', () => {
+    try {
+      const [newRows, newCols] = readDimensions();
+      const next = Array(newRows * newCols).fill('.');
+      for (let r = 0; r < Math.min(rowCount, newRows); r++) {
+        for (let c = 0; c < Math.min(colCount, newCols); c++) next[r * newCols + c] = cells[r * colCount + c];
+      }
+      rowCount = newRows; colCount = newCols; cells = next; renderGrid();
+      $('grid-status').textContent = `Grid resized to ${rowCount} × ${colCount}. Existing overlapping cells were kept.`;
+    } catch (err) { $('grid-status').textContent = err.message; }
+  });
+  $('clear-grid').addEventListener('click', () => {
+    cells = Array(rowCount * colCount).fill('.'); renderGrid();
+    $('grid-status').textContent = 'Grid cleared.';
+  });
+  function gridText() {
+    const lines = [`${rowCount} ${colCount}`];
+    for (let r = 0; r < rowCount; r++) lines.push(cells.slice(r * colCount, (r + 1) * colCount).join(''));
+    return lines.join('\n') + '\n';
+  }
+  $('download-grid').addEventListener('click', () => {
+    let name = safeName($('grid-filename').value, 'my_grid.grid');
+    if (!/\.(grid|txt)$/i.test(name)) name += '.grid';
+    downloadText(name, gridText()); $('grid-status').textContent = `Downloaded ${name}.`;
+  });
+  $('copy-grid').addEventListener('click', async () => {
+    const ok = await copyText(gridText());
+    $('grid-status').textContent = ok ? 'Grid text copied to clipboard.' : 'Clipboard access was blocked by the browser.';
+  });
+
+  function parseGrid(text) {
+    const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+    let dimIndex = -1, dims = null;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line || line.startsWith('# ')) continue;
+      const m = line.match(/^(\d+)\s+(\d+)$/);
+      if (m) { dimIndex = i; dims = [Number(m[1]), Number(m[2])]; }
+      break;
+    }
+    if (!dims || !dims[0] || !dims[1] || dims[0] > 50 || dims[1] > 50) throw new Error('Could not find valid grid dimensions (for example, "15 15") at the start of the file.');
+    const [rCount, cCount] = dims;
+    const parsed = [];
+    for (let r = 0; r < rCount; r++) {
+      const line = (lines[dimIndex + 1 + r] ?? '').trim();
+      const row = [];
+      for (let i = 0; i < line.length;) {
+        if (line[i] === '[') {
+          const end = line.indexOf(']', i + 1);
+          if (end < 0) throw new Error(`Row ${r + 1} has an unclosed letter subset.`);
+          const subset = line.slice(i + 1, end);
+          if (!/^[A-Za-z]+$/.test(subset)) throw new Error(`Row ${r + 1} contains an invalid subset: [${subset}].`);
+          const letters = [...new Set(subset.toUpperCase().split(''))].join('');
+          row.push(letters.length === 1 ? letters : `[${letters}]`); i = end + 1;
+        } else {
+          const ch = line[i].toUpperCase();
+          if (!/^[A-Z.#*0-9]$/.test(ch)) throw new Error(`Row ${r + 1} contains an invalid character: ${line[i]}.`);
+          row.push(ch); i++;
+        }
+      }
+      if (row.length !== cCount) throw new Error(`Row ${r + 1} contains ${row.length} cells; the grid requires ${cCount}.`);
+      parsed.push(...row);
+    }
+    return {rows:rCount, cols:cCount, cells:parsed};
+  }
+  $('grid-import').addEventListener('change', async (event) => {
+    const file = event.target.files && event.target.files[0]; if (!file) return;
+    try {
+      const parsed = parseGrid(await file.text());
+      rowCount = parsed.rows; colCount = parsed.cols; cells = parsed.cells;
+      $('rows').value = rowCount; $('cols').value = colCount;
+      $('grid-filename').value = file.name.replace(/\.[^.]+$/, '') + '.grid';
+      renderGrid(); $('import-status').textContent = `Imported ${file.name} (${rowCount} × ${colCount}).`;
+    } catch (err) { $('import-status').textContent = `Import failed: ${err.message}`; }
+    event.target.value = '';
+  });
+
+  // Orca command helper
+  function updateCommand() {
+    const gridName = safeName($('grid-filename').value, 'my_grid.grid');
+    const dictName = safeName($('run-dict-name').value, 'filtered.dict');
+    let cmd = `.\\orca.exe fill .\\${gridName} .\\${dictName} -n 1 -j 1`;
+    if ($('skip-browser').checked) cmd += ' --no-browser';
+    $('run-command').textContent = cmd;
+  }
+  ['grid-filename','run-dict-name','skip-browser'].forEach(id => $(id).addEventListener('input', updateCommand));
+  $('copy-command').addEventListener('click', async () => {
+    const ok = await copyText($('run-command').textContent);
+    $('grid-status').textContent = ok ? 'Orca command copied.' : 'Clipboard access was blocked by the browser.';
+  });
+
+  // Dictionary filtering
+  let sourceDictText = null, sourceDictName = 'dictionary.dict', filteredDictText = null;
+  function filterDictionary() {
+    if (sourceDictText === null) return;
+    const rawThreshold = $('min-score').value;
+    const threshold = Number(rawThreshold);
+    if (!Number.isInteger(threshold) || threshold < 0 || threshold > 4294967295) {
+      $('dict-status').textContent = 'Enter a whole-number score from 0 to 4,294,967,295.'; return;
+    }
+    const lines = sourceDictText.replace(/^\uFEFF/, '').split(/\r?\n/);
+    let total = 0, kept = 0, removed = 0, malformed = 0;
+    const output = [];
+    for (const originalLine of lines) {
+      const line = originalLine.replace(/\r$/, '');
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) { output.push(line); continue; }
+      const sep = line.indexOf(';');
+      if (sep < 0) { malformed++; continue; }
+      const scoreText = line.slice(sep + 1).trim();
+      if (!/^\d+$/.test(scoreText)) { malformed++; continue; }
+      const score = Number(scoreText);
+      if (!Number.isSafeInteger(score) || score > 4294967295) { malformed++; continue; }
+      total++;
+      if (score >= threshold) { output.push(line); kept++; }
+      else removed++;
+    }
+    filteredDictText = output.join('\n');
+    $('count-total').textContent = total.toLocaleString();
+    $('count-kept').textContent = kept.toLocaleString();
+    $('count-removed').textContent = removed.toLocaleString();
+    $('dict-preview').value = filteredDictText.split('\n').slice(0, 180).join('\n') + (filteredDictText.split('\n').length > 180 ? '\n… preview truncated …' : '');
+    $('download-dict').disabled = false;
+    $('dict-filename-label').textContent = `${kept.toLocaleString()} entries retained`;
+    $('dict-status').textContent = `${malformed.toLocaleString()} malformed non-comment line(s) excluded.`;
+  }
+  $('dict-file').addEventListener('change', async (event) => {
+    const file = event.target.files && event.target.files[0]; if (!file) return;
+    sourceDictText = await file.text(); sourceDictName = file.name;
+    $('filter-dict').disabled = false; $('dict-status').textContent = `Loaded ${file.name} (${file.size.toLocaleString()} bytes).`;
+    filterDictionary();
+  });
+  $('filter-dict').addEventListener('click', filterDictionary);
+  $('min-score').addEventListener('change', () => { if (sourceDictText !== null) filterDictionary(); });
+  $('download-dict').addEventListener('click', () => {
+    if (filteredDictText === null) return;
+    const base = sourceDictName.replace(/\.[^.]*$/, '') || 'dictionary';
+    downloadText(safeName(base + '_min' + $('min-score').value + '.dict', 'filtered.dict'), filteredDictText);
+    $('dict-status').textContent = 'Filtered dictionary downloaded. The original file was not changed.';
+  });
+
+  renderGrid(); updateCommand();
+})();
+</script>
+</body>
+</html>
